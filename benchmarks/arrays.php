@@ -127,6 +127,62 @@ function definitions(): array
             'scalar' => static fn (): \Closure => Arr::get('key-2', 0),
             'native' => static fn (): \Closure => static fn (array $value): mixed => array_key_exists('key-2', $value) ? $value['key-2'] : 0,
         ],
+        'find' => [
+            'scalar' => static fn (): \Closure => Arr::find(static fn (int $value): bool => $value > 2),
+            'native' => static fn (): \Closure => static function (array $value): ?int {
+                $predicate = static fn (int $item): bool => $item > 2;
+
+                foreach ($value as $item) {
+                    if ($predicate($item)) {
+                        return $item;
+                    }
+                }
+
+                return null;
+            },
+        ],
+        'findKey' => [
+            'scalar' => static fn (): \Closure => Arr::findKey(static fn (int $value): bool => $value > 2),
+            'native' => static fn (): \Closure => static function (array $value): int|string|null {
+                $predicate = static fn (int $item): bool => $item > 2;
+
+                foreach ($value as $key => $item) {
+                    if ($predicate($item)) {
+                        return $key;
+                    }
+                }
+
+                return null;
+            },
+        ],
+        'any' => [
+            'scalar' => static fn (): \Closure => Arr::any(static fn (int $value): bool => $value > 2),
+            'native' => static fn (): \Closure => static function (array $value): bool {
+                $predicate = static fn (int $item): bool => $item > 2;
+
+                foreach ($value as $item) {
+                    if ($predicate($item)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            },
+        ],
+        'all' => [
+            'scalar' => static fn (): \Closure => Arr::all(static fn (int $value): bool => $value > 0),
+            'native' => static fn (): \Closure => static function (array $value): bool {
+                $predicate = static fn (int $item): bool => $item > 0;
+
+                foreach ($value as $item) {
+                    if (!$predicate($item)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+        ],
     ];
 
     if (PHP_VERSION_ID >= 80600) {

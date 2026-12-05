@@ -38,7 +38,7 @@ final class Arr
      */
     public static function first(array $value): mixed
     {
-        return $value === [] ? null : $value[array_key_first($value)];
+        return array_first($value);
     }
 
     /**
@@ -48,7 +48,7 @@ final class Arr
      */
     public static function last(array $value): mixed
     {
-        return $value === [] ? null : $value[array_key_last($value)];
+        return array_last($value);
     }
 
     /** @return Closure(array<array-key, mixed>): bool */
@@ -61,6 +61,102 @@ final class Arr
     public static function hasKey(int|string $key): Closure
     {
         return static fn (array $value): bool => array_key_exists($key, $value);
+    }
+
+    /**
+     * @template TValue
+     * @param callable(TValue): bool $predicate
+     * @return Closure(array<array-key, TValue>): (TValue|null)
+     */
+    public static function find(callable $predicate): Closure
+    {
+        return static function (array $value) use ($predicate): mixed {
+            foreach ($value as $item) {
+                $result = $predicate($item);
+
+                if (!is_bool($result)) {
+                    throw new \TypeError('Arr::find() predicate must return bool.');
+                }
+
+                if ($result) {
+                    return $item;
+                }
+            }
+
+            return null;
+        };
+    }
+
+    /**
+     * @template TValue
+     * @param callable(TValue): bool $predicate
+     * @return Closure(array<array-key, TValue>): (int|string|null)
+     */
+    public static function findKey(callable $predicate): Closure
+    {
+        return static function (array $value) use ($predicate): int|string|null {
+            foreach ($value as $key => $item) {
+                $result = $predicate($item);
+
+                if (!is_bool($result)) {
+                    throw new \TypeError('Arr::findKey() predicate must return bool.');
+                }
+
+                if ($result) {
+                    return $key;
+                }
+            }
+
+            return null;
+        };
+    }
+
+    /**
+     * @template TValue
+     * @param callable(TValue): bool $predicate
+     * @return Closure(array<array-key, TValue>): bool
+     */
+    public static function any(callable $predicate): Closure
+    {
+        return static function (array $value) use ($predicate): bool {
+            foreach ($value as $item) {
+                $result = $predicate($item);
+
+                if (!is_bool($result)) {
+                    throw new \TypeError('Arr::any() predicate must return bool.');
+                }
+
+                if ($result) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+    }
+
+    /**
+     * @template TValue
+     * @param callable(TValue): bool $predicate
+     * @return Closure(array<array-key, TValue>): bool
+     */
+    public static function all(callable $predicate): Closure
+    {
+        return static function (array $value) use ($predicate): bool {
+            foreach ($value as $item) {
+                $result = $predicate($item);
+
+                if (!is_bool($result)) {
+                    throw new \TypeError('Arr::all() predicate must return bool.');
+                }
+
+                if (!$result) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
     }
 
     /**

@@ -3,7 +3,8 @@
 This document is the expansion plan for `omegaalfa/scalar-methods`. It is a
 design document, not an implementation promise. Methods become available only
 after they are added to the source, covered by contract tests, and documented
-in `docs/API-DESIGN.md`; the approved Phases 1 and 2 are now complete.
+in `docs/API-DESIGN.md`; the approved phases and array-search extension are
+now complete.
 
 The project models the vocabulary that scalar methods could provide in PHP:
 native values remain native, the receiver is always the first logical value,
@@ -27,12 +28,12 @@ Rust are reference points for naming and discoverability—not APIs to copy.
 ## Current public catalogue
 
 The authoritative contracts are in [`API-DESIGN.md`](API-DESIGN.md). The
-catalogue below is an inventory of the current 76-method public surface.
+catalogue below is an inventory of the current 80-method public surface.
 
 | Family | Current methods |
 | --- | --- |
 | `Str` | `trim`, `toLower`, `toUpper`, `length`, `isEmpty`, `toLowerUnicode`, `toUpperUnicode`, `unicodeLength`, `contains`, `startsWith`, `endsWith`, `replace`, `append`, `prepend`, `repeat`, `removePrefix`, `removeSuffix`, `substring`, `split`, `pad` |
-| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `contains`, `hasKey`, `map`, `filter`, `reduce`, `get`, `join`, `values`, `keys`, `prepend`, `append`, `slice`, `reverse` |
+| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `contains`, `hasKey`, `find`, `findKey`, `any`, `all`, `map`, `filter`, `reduce`, `get`, `join`, `values`, `keys`, `prepend`, `append`, `slice`, `reverse` |
 | `Ints` | `abs`, `negate`, `increment`, `decrement`, `isEven`, `isOdd`, `isZero`, `toFloat`, `add`, `subtract`, `multiply`, `divide`, `modulo`, `clamp` |
 | `Floats` | `abs`, `negate`, `isFinite`, `isNaN`, `isInfinite`, `toInt`, `add`, `subtract`, `multiply`, `divide`, `clamp`, `round` |
 | `Num` | `isInt`, `isFloat`, `toString`, `abs`, `minimum`, `maximum` |
@@ -68,6 +69,8 @@ Arr
   first(array): mixed                   last(array): mixed
   isList(array): bool                   contains(mixed): Closure(array): bool
   hasKey(int|string): Closure(array): bool
+  find(callable): Closure(array): mixed  findKey(callable): Closure(array): int|string|null
+  any(callable): Closure(array): bool    all(callable): Closure(array): bool
   map(callable): Closure(array): array
   filter(callable): Closure(array): array
   reduce(callable, mixed): Closure(array): mixed
@@ -169,6 +172,20 @@ roadmap candidate.
 configuration, so its element type cannot be inferred by PHPStan at the
 factory call. The behavior is still precise at runtime through
 `array_key_exists`.
+
+### Array search vocabulary (implemented)
+
+| Family | Implemented signature | Contract and complexity |
+| --- | --- | --- |
+| `Arr::find` | `find(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): TValue|null` | Returns the first matching value, passes only the value, and stops at the first `true` result. |
+| `Arr::findKey` | `findKey(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): TKey|null` | Returns the first matching key without reindexing or copying the array. |
+| `Arr::any` | `any(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): bool` | Short-circuits on the first match; an empty array returns `false`. |
+| `Arr::all` | `all(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): bool` | Short-circuits on the first failure; an empty array returns `true`. |
+
+These methods intentionally use explicit loops. `array_filter()` and
+`array_reduce()` do not provide the required combination of value-only
+callbacks, strict boolean enforcement, generic return types, and short-circuit
+behavior without adapters that add complexity and allocations.
 
 ### Not planned
 

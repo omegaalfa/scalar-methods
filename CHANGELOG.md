@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-No unreleased changes recorded.
+### Changed
+
+- `Floats::toInt()` now rejects non-representable values, `NaN`, and infinity
+  with `RangeException` while preserving truncation for valid finite values.
+- `Num::minimum()` and `maximum()` now propagate `NaN` and define signed-zero
+  results consistently.
+- Infection PHP 8.5 quality runs use an isolated, path-independent container
+  workflow and write reports outside the project tree.
+
+### Added
+
+- `Arr::find()`, `findKey()`, `any()`, and `all()` with strict boolean,
+  value-only predicates and short-circuit evaluation.
+- `Arr::first()` and `last()` now delegate to PHP 8.5's native
+  `array_first()` and `array_last()`.
 
 ## [1.0.0-rc.1] - 2026-12-05
 

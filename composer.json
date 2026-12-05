@@ -73,8 +73,9 @@
     "quality:fix": "php-cs-fixer fix --allow-risky=yes --sequential --config=.php-cs-fixer.php",
     "quality:mutation": [
       "Composer\\Config::disableProcessTimeout",
-      "infection --configuration=infection.json5 --test-framework=phpunit --only-covered --threads=1 --min-msi=90 --min-covered-msi=90 --initial-tests-php-options='-d error_log=/tmp/scalar-methods-infection.log'",
-      "@php tools/check-mutation.php infection-summary.log"
+      "mkdir -p /tmp/scalar-methods-infection-reports",
+      "infection --configuration=infection.json5 --test-framework=phpunit --only-covered --threads=1 --min-msi=90 --min-covered-msi=90 --initial-tests-php-options='-d error_log=/tmp/scalar-methods-infection-reports/php-error.log'",
+      "@php tools/check-mutation.php /tmp/scalar-methods-infection-reports/infection-summary.log"
     ],
     "quality:mutation:php85": "bash tools/infection-php85-docker.sh",
     "quality": [

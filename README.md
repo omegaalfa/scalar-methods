@@ -10,9 +10,10 @@
 
 > Native PHP values, a coherent scalar vocabulary, and pipelines that read like transformations.
 
-`omegaalfa/scalar-methods` is a small, functional API for composing operations
-on PHP strings, arrays, integers, floats, booleans, and numbers. It gives
-native values a method-like vocabulary without turning them into objects.
+`omegaalfa/scalar-methods` is a small, functional API with 80 public methods
+for composing operations on PHP strings, arrays, integers, floats, booleans,
+and numbers. It gives native values a method-like vocabulary without turning
+them into objects.
 
 ```php
 use Omegaalfa\ScalarMethods\Str;
@@ -40,7 +41,6 @@ ordinary user-defined callables can be inserted into the same pipeline.
 
 The design is informed by the discussion around scalar methods and PFA:
 
-- [Original PHP discussion](https://www.reddit.com/r/PHP/comments/1ybx32s/partial_function_application_in_php_86_is_such_a/)
 - [Partial Function Application v2 RFC](https://wiki.php.net/rfc/partial_function_application_v2)
 - [Scalar Extension Methods RFC](https://wiki.php.net/rfc/extension_methods_scalars)
 
@@ -84,7 +84,7 @@ The package is released under the MIT license. See [`LICENSE`](LICENSE).
 | Family | Unary operations | Configured operations |
 | --- | --- | --- |
 | `Str` | `trim`, `toLower`, `toUpper`, `length`, `isEmpty`, Unicode methods | `contains`, `startsWith`, `endsWith`, `replace`, `append`, `prepend`, `repeat`, `removePrefix`, `removeSuffix`, `substring`, `split`, `pad` |
-| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `values`, `keys` | `contains`, `hasKey`, `map`, `filter`, `reduce`, `get`, `join`, `prepend`, `append`, `slice`, `reverse` |
+| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `values`, `keys` | `contains`, `hasKey`, `find`, `findKey`, `any`, `all`, `map`, `filter`, `reduce`, `get`, `join`, `prepend`, `append`, `slice`, `reverse` |
 | `Ints` | `abs`, `negate`, `increment`, `decrement`, `isEven`, `isOdd`, `isZero`, `toFloat` | `add`, `subtract`, `multiply`, `divide`, `modulo`, `clamp` |
 | `Floats` | `abs`, `negate`, `isFinite`, `isNaN`, `isInfinite`, `toInt` | `add`, `subtract`, `multiply`, `divide`, `clamp`, `round` |
 | `Num` | `isInt`, `isFloat`, `toString`, `abs` | `minimum`, `maximum` |
@@ -92,6 +92,136 @@ The package is released under the MIT license. See [`LICENSE`](LICENSE).
 
 Full contracts and naming conventions live in
 [`docs/API-DESIGN.md`](docs/API-DESIGN.md).
+
+## Complete API examples
+
+The following snippets cover every public method. Configured methods are shown
+with their receiver applied immediately; the returned closures can be reused
+or passed to the pipe.
+
+### `Str`
+
+```php
+use Omegaalfa\ScalarMethods\Str;
+
+Str::trim('  php  ');                         // 'php'
+Str::toLower('PHP');                          // 'php'
+Str::toUpper('php');                          // 'PHP'
+Str::length('php');                           // 3 (bytes)
+Str::isEmpty('');                             // true
+Str::toLowerUnicode('ÁRVORE');                // 'árvore' (mbstring)
+Str::toUpperUnicode('árvore');                // 'ÁRVORE' (mbstring)
+Str::unicodeLength('árvore');                 // 6 (mbstring)
+Str::contains('php')('modern php');            // true
+Str::startsWith('php')('php 8.5');             // true
+Str::endsWith('.php')('index.php');            // true
+Str::replace(' ', '-')('hello world');         // 'hello-world'
+Str::append('.html')('index');                 // 'index.html'
+Str::prepend('/var/')('www');                  // '/var/www'
+Str::repeat(3)('ab');                          // 'ababab'
+Str::removePrefix('v1-')('v1-users');          // 'users'
+Str::removeSuffix('.tmp')('cache.tmp');       // 'cache'
+Str::substring(1, 3)('abcdef');                // 'bcd'
+Str::split(',', 2)('a,b,c');                   // ['a', 'b,c']
+Str::pad(5, '0', STR_PAD_LEFT)('42');          // '00042'
+```
+
+### `Arr`
+
+```php
+use Omegaalfa\ScalarMethods\Arr;
+
+$items = ['first' => 1, 7 => 2, 9 => null];
+
+Arr::count($items);                            // 3
+Arr::isEmpty([]);                              // true
+Arr::isList([10, 20]);                         // true
+Arr::first($items);                            // 1
+Arr::last($items);                             // null
+Arr::contains(2)($items);                      // true
+Arr::hasKey(9)($items);                        // true, including null values
+Arr::find(static fn (mixed $v): bool => $v === 2)($items); // 2
+Arr::findKey(static fn (mixed $v): bool => $v === 2)($items); // 7
+Arr::any(static fn (mixed $v): bool => $v === 2)($items); // true
+Arr::all(static fn (mixed $v): bool => $v !== null)($items); // false
+Arr::map(static fn (int $v): int => $v * 2)(['a' => 2]); // ['a' => 4]
+Arr::filter(static fn (mixed $v): bool => $v !== null)($items); // keys preserved
+Arr::reduce(static fn (int $carry, int $v): int => $carry + $v, 0)([1, 2, 3]); // 6
+Arr::get('missing', 'fallback')($items);      // 'fallback'
+Arr::values($items);                           // [1, 2, null]
+Arr::keys($items);                             // ['first', 7, 9]
+Arr::join('|')([1, 2, 3]);                    // '1|2|3'
+Arr::prepend(0)([1, 2]);                       // [0, 1, 2]
+Arr::append(3)([1, 2]);                        // [1, 2, 3]
+Arr::slice(1, 1, true)([10, 20, 30]);          // [1 => 20]
+Arr::reverse(true)([10, 20]);                  // [1 => 20, 0 => 10]
+```
+
+### `Ints`
+
+```php
+use Omegaalfa\ScalarMethods\Ints;
+
+Ints::abs(-4);                                  // 4
+Ints::negate(4);                                // -4
+Ints::increment(4);                             // 5
+Ints::decrement(4);                             // 3
+Ints::isEven(4);                                // true
+Ints::isOdd(5);                                 // true
+Ints::isZero(0);                                // true
+Ints::toFloat(4);                              // 4.0
+Ints::add(2)(4);                                // 6
+Ints::subtract(2)(4);                           // 2
+Ints::multiply(2)(4);                           // 8
+Ints::divide(2)(5);                             // 2.5
+Ints::modulo(3)(10);                            // 1
+Ints::clamp(0, 10)(12);                         // 10
+```
+
+### `Floats`
+
+```php
+use Omegaalfa\ScalarMethods\Floats;
+
+Floats::abs(-4.5);                              // 4.5
+Floats::negate(4.5);                            // -4.5
+Floats::isFinite(4.5);                          // true
+Floats::isNaN(NAN);                             // true
+Floats::isInfinite(INF);                       // true
+Floats::toInt(4.9);                             // 4
+Floats::add(0.5)(4.0);                          // 4.5
+Floats::subtract(0.5)(4.0);                     // 3.5
+Floats::multiply(2.0)(4.0);                     // 8.0
+Floats::divide(2.0)(5.0);                       // 2.5
+Floats::clamp(0.0, 10.0)(12.0);                // 10.0
+Floats::round(2)(1.235);                        // 1.24
+```
+
+### `Num`
+
+```php
+use Omegaalfa\ScalarMethods\Num;
+
+Num::isInt(4);                                  // true
+Num::isFloat(4.5);                              // true
+Num::toString(4.5);                             // '4.5'
+Num::abs(-4.5);                                 // 4.5
+Num::minimum(10)(12);                           // 10
+Num::maximum(10)(12);                           // 12
+```
+
+### `Bools`
+
+```php
+use Omegaalfa\ScalarMethods\Bools;
+
+Bools::not(false);                             // true
+Bools::andWith(true)(true);                    // true
+Bools::orWith(false)(true);                    // true
+Bools::xorWith(true)(false);                   // true
+Bools::toInt(true);                            // 1
+Bools::toString(false);                        // '0'
+```
 
 ## Composition patterns
 
@@ -122,6 +252,8 @@ $isHtml = Str::endsWith('.html')($path);
 $withoutPrefix = Str::removePrefix('v1-')('v1-resource');
 $joined = Arr::join(',')(['one', 'two']);
 $mapped = Arr::map(static fn (int $value): int => $value * 2)([1 => 10, 4 => 20]);
+$firstLarge = [1, 2, 3] |> Arr::find(static fn (int $value): bool => $value > 1);
+$hasLarge = [1, 2, 3] |> Arr::any(static fn (int $value): bool => $value > 2);
 ```
 
 Different families compose without wrappers:
@@ -150,8 +282,14 @@ native extension. When `mbstring` is available, invalid UTF-8 is rejected with
 ## Numeric and array semantics
 
 - Integer overflow follows PHP's native promotion to `float`.
+- `Ints` has an integer receiver, but its arithmetic options accept `int|float`
+  and may return `float`, `NaN`, or infinity according to native PHP numeric
+  promotion. It is not a strict-integer arithmetic namespace.
 - Division and modulo by zero throw `DivisionByZeroError`.
 - Invalid clamp ranges throw `InvalidArgumentException`.
+- `Floats::toInt()` truncates representable finite values and throws
+  `RangeException` for `NaN`, infinities, and values outside the platform's int
+  range. It does not emit a conversion warning for rejected inputs.
 - `NaN` and infinities remain native floating-point values; `Floats::clamp()`
   preserves a `NaN` receiver, rejects `NaN` bounds, and accepts ordered
   infinite bounds.
@@ -160,6 +298,12 @@ native extension. When `mbstring` is available, invalid UTF-8 is rejected with
   key from a present key whose value is `null`.
 - `Arr::map()` and `Arr::filter()` pass values only and preserve all keys,
   including sparse numeric keys.
+- `Arr::find()` and `findKey()` return the first matching value/key and
+  short-circuit; `find()` returns `null` when no value matches.
+- `Arr::any()` and `all()` short-circuit and use the conventional empty-array
+  identities `false` and `true`, respectively.
+- Array search predicates must return `bool`; other return types throw
+  `TypeError`, and callback parameter type errors propagate unchanged.
 - `Arr::map()`, `Arr::filter()`, and `Arr::reduce()` use explicit value-only
   loops so strict callback argument validation and exception propagation match
   direct callable invocation.
@@ -173,6 +317,10 @@ native extension. When `mbstring` is available, invalid UTF-8 is rejected with
   absent affixes leave the value unchanged.
 - `Str::repeat()` rejects negative counts when configured.
 - `Floats::round()` uses PHP's native `RoundingMode` enum.
+- `Num::minimum()` and `maximum()` propagate `NaN` from either operand. When
+  both operands are zero, minimum returns `-0.0` and maximum returns `0.0`.
+  For equal non-zero int/float operands, the captured operand remains the first
+  native `min`/`max` operand and therefore determines the returned type.
 - Empty `Arr::first()` and `Arr::last()` return `null`.
 - Array key behavior follows PHP, including `preserveKeys` for slicing/reversing.
 
@@ -244,10 +392,12 @@ the target environment.
 in a child process, reports closure retention and post-release memory, and uses
 one warmup plus five measured samples. Its default is 100,000 iterations.
 
-For a reproducible PHP 8.5 Infection run with dynamically loaded `mbstring` and
-Xdebug, use `composer run quality:mutation:php85`. The command uses an isolated
-Debian container and rejects PHP builds where `mbstring` is compiled in, because
-the suite must also verify the `php -n` behavior.
+For a reproducible PHP 8.5 Infection run with `mbstring` and Xdebug, use
+`composer run quality:mutation:php85`. The command builds an isolated Debian
+container with the normal shared-extension runtime and a second PHP 8.5 CLI
+binary compiled without `mbstring` for the explicit no-extension regression
+test. Reports are written to `/tmp/scalar-methods-infection-reports`, outside
+the project tree.
 
 ## Documentation
 

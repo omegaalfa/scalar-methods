@@ -41,6 +41,19 @@ final class Floats
 
     public static function toInt(float $value): int
     {
+        if (!is_finite($value) || $value < (float) PHP_INT_MIN) {
+            throw new \RangeException('The float is not representable as an int.');
+        }
+
+        $floatMaxAsInteger = sprintf('%.0f', (float) PHP_INT_MAX);
+        if ($floatMaxAsInteger !== (string) PHP_INT_MAX && $value >= (float) PHP_INT_MAX) {
+            throw new \RangeException('The float is not representable as an int.');
+        }
+
+        if ($value > (float) PHP_INT_MAX) {
+            throw new \RangeException('The float is not representable as an int.');
+        }
+
         return (int) $value;
     }
 

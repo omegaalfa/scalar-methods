@@ -6,3 +6,7 @@
 /coverage.xml
 /infection.log
 /infection-summary.log
+/tmp/
+/vendor/
+/.idea/
+*.Zone.Identifier

@@ -36,12 +36,40 @@ final class Num
     /** @return Closure(int|float): (int|float) */
     public static function minimum(int|float $minimum): Closure
     {
-        return static fn (int|float $value): int|float => min($minimum, $value);
+        return static function (int|float $value) use ($minimum): int|float {
+            if (is_float($minimum) && is_nan($minimum)) {
+                return NAN;
+            }
+
+            if (is_float($value) && is_nan($value)) {
+                return NAN;
+            }
+
+            if ($minimum == 0 && $value == 0) {
+                return -0.0;
+            }
+
+            return min($minimum, $value);
+        };
     }
 
     /** @return Closure(int|float): (int|float) */
     public static function maximum(int|float $maximum): Closure
     {
-        return static fn (int|float $value): int|float => max($maximum, $value);
+        return static function (int|float $value) use ($maximum): int|float {
+            if (is_float($maximum) && is_nan($maximum)) {
+                return NAN;
+            }
+
+            if (is_float($value) && is_nan($value)) {
+                return NAN;
+            }
+
+            if ($maximum == 0 && $value == 0) {
+                return 0.0;
+            }
+
+            return max($maximum, $value);
+        };
     }
 }

@@ -158,17 +158,22 @@ type information.
 ### `Arr`
 
 `Arr::first()` and `Arr::last()` are generic over the element type in PHPDoc:
-`array<array-key, TValue>` in, `TValue|null` out.
+`array<array-key, TValue>` in, `TValue|null` out. They delegate directly to
+PHP 8.5's `array_first()` and `array_last()`.
 
 | Method | Signature | Semantics |
 | --- | --- | --- |
 | `count` | `count(array $value): int` | Native element count |
 | `isEmpty` | `isEmpty(array $value): bool` | Exact empty-array check |
 | `isList` | `isList(array $value): bool` | Native `array_is_list` semantics |
-| `first` | `first(array $value): mixed` | First value or `null`; keys are not changed |
-| `last` | `last(array $value): mixed` | Last value or `null`; keys are not changed |
+| `first` | `first(array $value): mixed` | Native `array_first`; first value or `null` |
+| `last` | `last(array $value): mixed` | Native `array_last`; last value or `null` |
 | `contains` | `contains(mixed $needle): Closure(array): bool` | Strict `in_array` comparison |
 | `hasKey` | `hasKey(int\|string $key): Closure(array): bool` | Native `array_key_exists`; present `null` is distinct from absence |
+| `find` | `find(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): TValue\|null` | Returns the first matching value; predicate receives only the value and short-circuits |
+| `findKey` | `findKey(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): TKey\|null` | Returns the first matching key; preserves key type and short-circuits |
+| `any` | `any(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): bool` | Returns `true` on the first match; empty arrays return `false` |
+| `all` | `all(callable(TValue): bool $predicate): Closure(array<TKey, TValue>): bool` | Returns `false` on the first failure; empty arrays return `true` |
 | `map` | `map(callable $mapper): Closure(array): array` | Maps values only and preserves every key |
 | `filter` | `filter(callable $predicate): Closure(array): array` | Tests values only, requires a boolean result, and preserves every retained key |
 | `reduce` | `reduce(callable $reducer, mixed $initial): Closure(array): mixed` | Folds values from a mandatory initial accumulator |
@@ -187,6 +192,16 @@ key category is `array-key`; the runtime preserves the exact keys, including
 sparse numeric keys. `get()` returns `mixed` because its receiver array is
 provided only after the configured closure is created, so PHPStan cannot infer
 the receiver's element type at configuration time.
+
+`find()`, `findKey()`, `any()`, and `all()` use explicit loops rather than
+`array_filter()` or `array_reduce()`. This keeps the callback value-only,
+rejects non-boolean predicate results instead of applying PHP truthiness, and
+guarantees short-circuiting for the first decisive element. Native adapters
+were compared during design, but their callback/key and coercion behavior does
+not match this contract without an additional wrapper.
+`find()` returning `null` is intentionally ambiguous when a matching element
+itself is `null`; use `findKey()` when presence must be distinguished from the
+returned value.
 
 ### `Ints`
 
@@ -216,7 +231,7 @@ the receiver's element type at configuration time.
 | `isFinite` | `isFinite(float $value): bool` | Rejects `INF` and `-INF` |
 | `isNaN` | `isNaN(float $value): bool` | Detects `NAN` |
 | `isInfinite` | `isInfinite(float $value): bool` | Detects `INF` and `-INF` |
-| `toInt` | `toInt(float $value): int` | Native truncating cast |
+| `toInt` | `toInt(float $value): int` | Truncates finite representable values; throws `RangeException` for `NaN`, infinities, and values outside the platform int range |
 | `add`, `subtract`, `multiply` | numeric option: `Closure(float): float` | Native floating-point arithmetic |
 | `divide` | `divide(float $divisor): Closure(float): float` | Zero throws `DivisionByZeroError` |
 | `clamp` | `clamp(float $min, float $max): Closure(float): float` | Inclusive bounds |
@@ -230,8 +245,20 @@ the receiver's element type at configuration time.
 | `isFloat` | `isFloat(int\|float $value): bool` | Runtime float check |
 | `toString` | `toString(int\|float $value): string` | Native string cast |
 | `abs` | `abs(int\|float $value): int\|float` | Numeric absolute value |
-| `minimum` | `minimum(int\|float $minimum): Closure(int\|float): (int\|float)` | Pairwise minimum of the captured operand and receiver |
-| `maximum` | `maximum(int\|float $maximum): Closure(int\|float): (int\|float)` | Pairwise maximum of the captured operand and receiver |
+| `minimum` | `minimum(int\|float $minimum): Closure(int\|float): (int\|float)` | Pairwise minimum; propagates `NaN` from either operand and returns `-0.0` when both operands are zero |
+| `maximum` | `maximum(int\|float $maximum): Closure(int\|float): (int\|float)` | Pairwise maximum; propagates `NaN` from either operand and returns `0.0` when both operands are zero |
+
+`Num::minimum()` and `maximum()` preserve the captured operand as the first
+operand for equal non-zero values. Consequently, an equal captured `int` and
+receiver `float` returns an `int`, while an equal captured `float` and receiver
+`int` returns a `float`. This is the documented native tie behavior; zero ties
+are the explicit signed-zero policy above.
+
+`Ints` means an integer receiver, not an integer-only result domain. Its
+arithmetic configuration accepts `int|float` and follows PHP promotion, so
+division, fractional factors, overflow, `NaN`, and infinity can produce a
+`float`. Use `Ints::modulo()` and `Ints::clamp()` when an integer result is part
+of the contract.
 
 ### `Bools`
 
@@ -271,6 +298,8 @@ Methods return strings, arrays, integers, floats, booleans, `null`, or
   `strict_types` behavior and exception propagation of a direct callback call.
 - `filter()` throws `TypeError` when its predicate returns a non-boolean value;
   it does not silently apply PHP truthiness.
+- `find()` and `findKey()` return the first match and short-circuit; `any()`
+  and `all()` short-circuit with `false` and `true` identities for empty arrays.
 - `map()` and `filter()` preserve string, numeric, and sparse keys. `reduce()`
   ignores keys and starts with the required initial accumulator, including for
   empty arrays.

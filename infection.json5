@@ -4,10 +4,10 @@
     "directories": ["src"]
   },
   "logs": {
-    "text": "infection.log",
-    "summary": "infection-summary.log"
+    "text": "/tmp/scalar-methods-infection-reports/infection.log",
+    "summary": "/tmp/scalar-methods-infection-reports/infection-summary.log"
   },
-  "tmpDir": ".infection",
+  "tmpDir": "/tmp/scalar-methods-infection-reports/work",
   "mutators": {
     "@default": true
   }

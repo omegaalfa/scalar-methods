@@ -8,7 +8,7 @@ executada e nenhuma release foi publicada.
 
 ## Parecer executivo
 
-Os 76 métodos públicos foram contabilizados, os contratos principais têm
+Os 80 métodos públicos foram contabilizados, os contratos principais têm
 testes, PHPStan está no nível máximo, a matriz CI declara PHP 8.5 e 8.6 e as
 dependências de runtime estão limitadas ao PHP.
 
@@ -18,9 +18,10 @@ composer.json e .gitattributes, e ZIP/TAR foram inspecionados. Não há
 bloqueador local restante. O parecer é GO condicionado à execução remota da CI;
 essa execução não pode ser comprovada a partir deste ambiente.
 
-Riscos residuais: o helper de Infection PHP 8.5 depende de binários e
-bibliotecas do host, e a matriz completa de arrays foi smoke-testada com 1.000
-iterações; somente cenários representativos usaram 100.000.
+Riscos residuais: 25 mutantes permanecem equivalentes em 64-bit ou condicionais
+a 32-bit, todos classificados no relatório de correção; a matriz completa de
+arrays foi smoke-testada com 1.000
+iterações, enquanto cenários representativos usaram 100.000.
 
 ## Instruções e escopo da auditoria
 
@@ -33,7 +34,7 @@ evidence-driven e somente leitura.
 
 | Área | Evidência | Resultado |
 | --- | --- | --- |
-| API pública | Reflection: Arr 18, Bools 6, Floats 12, Ints 14, Num 6, Str 20 | PASS — 76 |
+| API pública | Reflection: Arr 22, Bools 6, Floats 12, Ints 14, Num 6, Str 20 | PASS — 80 |
 | Contratos funcionais | Classes finais, estáticas, closures unárias e tipos nativos | PASS |
 | Arr::map() | Loop explícito, preserva chaves, passa somente valor e propaga exceções | PASS |
 | Arr::filter() | Retorno não booleano gera TypeError; chaves preservadas | PASS |
@@ -58,13 +59,13 @@ Reflection confirmou:
 
 | Classe | Métodos |
 | --- | ---: |
-| Arr | 18 |
+| Arr | 22 |
 | Bools | 6 |
 | Floats | 12 |
 | Ints | 14 |
 | Num | 6 |
 | Str | 20 |
-| Total | 76 |
+| Total | 80 |
 
 Foram revalidados os pontos de maior risco: minimum()/maximum() são pairwise;
 Floats::clamp() preserva NaN no valor e rejeita limites inválidos; Arr::get()
@@ -78,31 +79,35 @@ inferência.
 
 ## Mutação
 
-Os 17 mutantes sobreviventes foram confirmados como equivalentes, não
-ignorados. Todos estão em Ints e alteram expressões de overflow/conversão em
-abs, negação, incremento, decremento e toFloat. Em inteiros de 64 bits, os
-resultados observáveis coincidem nos limites testados; toFloat mantém o mesmo
-resultado por causa da declaração de retorno.
+Os 25 mutantes sobreviventes foram classificados individualmente no
+`SEMANTIC_CONTRACT_FIX_REPORT.md`. Eles estão em `Floats::toInt()` e `Ints`:
+seis são equivalentes no domínio 64-bit, dois diferem em 32-bit e os 17 de
+`Ints` são equivalentes em 64-bit, mas diferem em uma plataforma 32-bit. Os
+mutantes não equivalentes de `Num` foram mortos pelos novos testes.
 
 | Ambiente | Gerados | Mortos | Escaparam | Erros | MSI | Mutation code coverage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| PHP 8.6 | 241 | 224 | 17 | 0 | 92% | 100% |
-| PHP 8.5 isolado | 238 | 221 | 17 | 0 | 92% | 100% |
+| PHP 8.6 | 324 | 299 | 25 | 0 | 92,28% | 100% |
+| PHP 8.5 isolado | 321 | 296 | 25 | 0 | 92,21% | 100% |
 
-composer run quality:mutation:php85 passou. O helper usa o binário PHP 8.5 do
-host em container Debian, monta bibliotecas PHP/Xdebug e carrega mbstring
-dinamicamente. É reproduzível neste host, mas depende de caminhos e ABI locais.
+`composer run quality:mutation:php85` executou o container sem caminhos de
+extensões do host e validou o subprocesso com um PHP separado sem `mbstring`.
+O comando passou o gate com 92,21% MSI e 100% de mutation code coverage. Os 25
+mutantes sobreviventes foram classificados individualmente no relatório de
+correção; não foram excluídos artificialmente.
 
 ## Validação executada
 
-- PHPUnit PHP 8.5: 33 testes, 189 assertions, 2 skips de PFA.
-- PHPUnit PHP 8.6: 33 testes, 195 assertions.
-- Cobertura PHP 8.5 compatível: 96,12% linhas e 93,51% métodos.
-- Cobertura PHP 8.6: 98,45% linhas e 97,40% métodos.
+- PHPUnit PHP 8.5: 45 testes, 240 assertions, 4 skips de PFA/portabilidade.
+- PHPUnit PHP 8.6: 45 testes, 249 assertions, 1 skip de portabilidade.
+- Cobertura PHP 8.5: 96,81% linhas.
+- Cobertura PHP 8.6: 98,40% linhas.
 - PHPStan nível máximo: passou em 8.5 e 8.6.
 - PHP-CS-Fixer dry-run: passou em 8.5 e 8.6.
 - composer validate --strict: passou em 8.5 e 8.6.
-- Infection: sem erros, timeouts, mutantes não cobertos ou exclusões.
+- Infection PHP 8.6: 324 mutantes, MSI 92,28%, cobertura de mutação 100%, sem
+  erros, timeouts ou exclusões. PHP 8.5 isolado: 321 mutantes, MSI 92,21%,
+  cobertura de mutação 100%, sem erros, timeouts ou exclusões.
 - Instalação limpa do ZIP: Composer install --no-dev e autoload/API passaram
   em PHP 8.5 e 8.6; o pacote instalado contém 6 arquivos de src/ e nenhuma
   dependência de produção.
@@ -152,8 +157,8 @@ README.md, LICENSE e composer.json permanecem exportáveis.
 
 - Confirmar uma execução real do workflow GitHub Actions em ambos os jobs e
   versões; somente a configuração e equivalentes locais foram validados.
-- Tornar o Infection PHP 8.5 hermético ou documentar os requisitos de ABI e
-  caminhos do helper.
+- Confirmar a execução remota da CI e, se necessário, validar a política
+  explícita para arquiteturas PHP 32-bit.
 - Executar a matriz integral de arrays com 100.000 iterações quando o tempo de
   CI permitir.
 
@@ -162,10 +167,11 @@ README.md, LICENSE e composer.json permanecem exportáveis.
 1. Archive limpo e verificado: concluído.
 2. CHANGELOG.md presente: concluído.
 3. Documentação de benchmark corrigida: concluído.
-4. Todos os quality gates repetidos após as correções: concluído.
+4. Todos os quality gates repetidos após as correções: concluído; Infection
+   PHP 8.5 e 8.6 passaram com MSI acima de 92%.
 5. Workflow CI 8.5/8.6 concluído em execução remota: pendente.
-6. Confirmação dos mesmos 76 métodos e métricas de mutação, sem exclusões:
+6. Confirmação dos mesmos 80 métodos e métricas de mutação, sem exclusões:
    concluído.
 
-**Conclusão atual: GO condicionado à execução remota bem-sucedida da CI para
-1.0.0-rc.1.**
+**Conclusão atual: GO técnico condicionado à execução remota bem-sucedida da CI
+para `1.0.0-rc.1`.**

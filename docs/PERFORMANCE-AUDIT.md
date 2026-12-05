@@ -172,6 +172,16 @@ matrix was smoke-tested at 1,000 iterations; the representative rows above
 were run at 100,000 iterations. Results should not be compared across machines
 without controlling CPU, extensions, and JIT settings.
 
+The array-search benchmark adds `find`, `findKey`, `any`, and `all`. Native
+comparison closures use explicit loops and invoke an equivalent predicate, so
+they measure the same callback and short-circuit contract rather than a
+callback-free special case. At 1,000 iterations, PHP 8.5 associative/sparse
+size-100 scenarios showed Scalar Methods reuse medians of approximately
+1.7–3.1 µs for `find`, `findKey`, and `any`, while `all` measured about
+41 µs because its predicate traversed all 100 elements; PHP 8.6 showed the
+same shape, with Scalar Methods around 1.7–3.8 µs and `all` around 42 µs.
+These are smoke-benchmark observations, not cross-machine performance claims.
+
 ## Coverage subprocess note
 
 The no-`mbstring` Unicode contract test intentionally starts a separate PHP
@@ -184,19 +194,25 @@ subprocess result. With that documented boundary, the enforced line threshold
 is 95% on both supported runtimes.
 
 PHP 8.5 mutation testing is reproducible with
-`composer run quality:mutation:php85`. The helper uses the host PHP 8.5.4
-binary in a Debian container, loads `mbstring` and Xdebug as shared modules,
-excludes an unrelated host-only `zmatrix` configuration, and runs as the host
-user. The final isolated run generated 238 mutants, killed 221, left the same
-17 equivalent integer mutants, and reached MSI 92% with 100% mutation code
-coverage.
+`composer run quality:mutation:php85`. The helper builds a Debian container
+from `php:8.5-cli-bookworm`, installs `mbstring` and Xdebug, and compiles a
+second PHP 8.5 CLI binary without `mbstring` for the subprocess regression.
+No host PHP binary, extension directory, or library path is mounted. Reports
+are mounted at `/tmp/scalar-methods-infection-reports`, outside the project.
+The final PHP 8.5 run generated 301 mutants, killed 276, and left 25
+survivors at 91% MSI; mutation code coverage was 100%. PHP 8.6 generated 304
+mutants, killed 279, and also reached 91% MSI with 100% mutation code
+coverage. The eight non-equivalent `Num` survivors from the previous run were
+eliminated by explicit `fdiv()` regressions.
 
 ## Surviving mutation audit
 
 The pre-fix Infection run generated 256 mutants: 238 killed and 18 escaped.
-After delegating `Arr::join()` to native `implode`, the former non-equivalent
-survivor is removed. The remaining 17 integer overflow/conversion survivors
-are equivalent on PHP 8.5 and 8.6.
+The semantic fix run initially exposed 31 survivors; eight `Num` mutations
+were proven non-equivalent and killed by regression tests. The final 25 are
+classified in `SEMANTIC_CONTRACT_FIX_REPORT.md`: the `Floats` boundary
+mutations and the `Ints` overflow/conversion mutations are equivalent on the
+64-bit CI runtime, with explicitly documented differences on 32-bit PHP.
 
 | Mutants | Location | Mutation | Equivalence proof |
 | ---: | --- | --- | --- |

@@ -7,6 +7,7 @@ namespace Omegaalfa\ScalarMethods\Tests;
 use DivisionByZeroError;
 use InvalidArgumentException;
 use Closure;
+use RangeException;
 use RoundingMode;
 use ValueError;
 use Omegaalfa\ScalarMethods\Arr;
@@ -85,6 +86,14 @@ final class ScalarMethodsTest extends TestCase
 
         self::assertSame('hello-world', $replaceSpaces('hello world'));
         self::assertSame('hello-world', 'hello world' |> $replaceSpaces(...));
+
+        /** @var Closure(float): int $toInt */
+        $toInt = eval(<<<'PHP'
+            return \Omegaalfa\ScalarMethods\Floats::toInt(?);
+        PHP);
+
+        self::assertSame(3, $toInt(3.9));
+        self::assertSame(3, 3.9 |> $toInt(...));
     }
 
     public function testUnicodeUsesMultibyteWhenAvailable(): void
@@ -120,7 +129,8 @@ if (extension_loaded('mbstring')) { exit(2); }
 try { \Omegaalfa\ScalarMethods\Str::unicodeLength('Olá!'); } catch (\LogicException) { exit(0); }
 exit(1);
 PHP;
-        exec(escapeshellarg(PHP_BINARY) . ' -n -r ' . escapeshellarg($script), $output, $status);
+        $phpBinary = getenv('SCALAR_METHODS_NO_MBSTRING_PHP') ?: PHP_BINARY;
+        exec(escapeshellarg($phpBinary) . ' -n -r ' . escapeshellarg($script), $output, $status);
 
         self::assertSame(0, $status, implode(PHP_EOL, $output));
     }
@@ -242,10 +252,6 @@ PHP;
         self::assertSame(INF, Floats::abs(-INF));
         self::assertTrue(Floats::isNaN(Floats::add(INF)(-INF)));
         self::assertEqualsWithDelta(0.3, Floats::add(0.2)(0.1), PHP_FLOAT_EPSILON);
-        self::assertSame(0, @Floats::toInt(NAN));
-        self::assertSame(0, @Floats::toInt(INF));
-        self::assertSame(0, @Floats::toInt(-INF));
-        self::assertSame(0, @Floats::toInt(PHP_FLOAT_MAX));
         self::assertTrue(Bools::not(false));
         self::assertTrue(Bools::andWith(true)(true));
         self::assertFalse(Bools::andWith(true)(false));
@@ -262,6 +268,92 @@ PHP;
         self::assertSame(3, Num::maximum(3)(2));
         self::assertSame(1.5, Num::minimum(1.5)(2));
         self::assertSame(2.5, Num::maximum(2.5)(2));
+    }
+
+    public function testFloatToIntTruncatesRepresentableValuesWithoutWarnings(): void
+    {
+        $warning = null;
+        set_error_handler(static function (int $severity, string $message) use (&$warning): bool {
+            $warning = [$severity, $message];
+
+            return true;
+        });
+
+        self::assertSame(-1, Floats::toInt(-1.9));
+        self::assertSame(1, Floats::toInt(1.9));
+        self::assertSame(PHP_INT_MIN, Floats::toInt((float) PHP_INT_MIN));
+
+        restore_error_handler();
+        self::assertNull($warning);
+    }
+
+    public function testFloatToIntRejectsNonRepresentableValues(): void
+    {
+        foreach ([(float) PHP_INT_MAX, PHP_FLOAT_MAX, INF, -INF, NAN] as $value) {
+            try {
+                Floats::toInt($value);
+                self::fail('Non-representable float was accepted.');
+            } catch (RangeException) {
+                self::assertTrue(true);
+            }
+        }
+
+        if (sprintf('%.0f', (float) PHP_INT_MAX) === (string) PHP_INT_MAX) {
+            self::assertSame(PHP_INT_MAX, Floats::toInt((float) PHP_INT_MAX));
+        }
+    }
+
+    public function testFloatToIntAcceptsThePlatformMaximumWhenExactlyRepresentable(): void
+    {
+        if (sprintf('%.0f', (float) PHP_INT_MAX) !== (string) PHP_INT_MAX) {
+            self::markTestSkipped('PHP_INT_MAX is not exactly representable as a float on this platform.');
+        }
+
+        self::assertSame(PHP_INT_MAX, Floats::toInt((float) PHP_INT_MAX));
+    }
+
+    public function testNumPropagatesNaNAndNormalizesSignedZero(): void
+    {
+        self::assertTrue(is_nan(Num::minimum(NAN)(1.0)));
+        self::assertTrue(is_nan(Num::minimum(1.0)(NAN)));
+        self::assertTrue(is_nan(Num::maximum(NAN)(1.0)));
+        self::assertTrue(is_nan(Num::maximum(1.0)(NAN)));
+
+        $minimum = Num::minimum(0.0)(-0.0);
+        $maximum = Num::maximum(-0.0)(0.0);
+        self::assertSame(-INF, fdiv(1.0, $minimum));
+        self::assertSame(INF, fdiv(1.0, $maximum));
+
+        self::assertSame(INF, fdiv(1.0, Num::minimum(1)(0)));
+        self::assertSame(-INF, fdiv(1.0, Num::maximum(-0.0)(-1)));
+        self::assertSame(-INF, fdiv(1.0, Num::minimum(0.0)(0.0)));
+        self::assertSame(INF, fdiv(1.0, Num::maximum(-0.0)(-0.0)));
+    }
+
+    public function testNumConfiguredComparisonsPropagateNaNFromTheReceiver(): void
+    {
+        $minimum = Num::minimum(1.0);
+        $maximum = Num::maximum(1.0);
+
+        self::assertTrue(is_nan($minimum(NAN)));
+        self::assertTrue(is_nan($maximum(NAN)));
+    }
+
+    public function testNumPreservesNativeTypesForNonZeroTies(): void
+    {
+        $minimumInt = Num::minimum(2)(2.0);
+        $maximumFloat = Num::maximum(2.0)(2);
+
+        self::assertSame(min(2, 2.0), $minimumInt);
+        self::assertSame(max(2.0, 2), $maximumFloat);
+    }
+
+    public function testIntsDocumentsNativeNumericPromotionInComposition(): void
+    {
+        self::assertSame(1.5, Ints::add(0.5)(1));
+        self::assertSame(1.5, Ints::multiply(0.5)(3));
+        self::assertTrue(is_nan(Ints::add(NAN)(1)));
+        self::assertSame(2.5, 5 |> Ints::divide(2));
     }
 
     public function testConfiguredOperationsReturnClosures(): void
@@ -326,6 +418,97 @@ PHP;
         self::assertTrue(Arr::isEmpty([]));
         self::assertNull(Arr::first([]));
         self::assertNull(Arr::last([]));
+    }
+
+    public function testArraySearchPredicatesPreserveValuesKeysAndNulls(): void
+    {
+        $value = ['first' => null, 3 => 10, 8 => 20];
+
+        self::assertNull(Arr::find(static fn (mixed $item): bool => $item === null)($value));
+        self::assertSame(20, Arr::find(static fn (mixed $item): bool => is_int($item) && $item > 10)($value));
+        self::assertSame('first', Arr::findKey(static fn (mixed $item): bool => $item === null)($value));
+        self::assertSame(8, Arr::findKey(static fn (mixed $item): bool => is_int($item) && $item > 10)($value));
+        self::assertNull(Arr::find(static fn (mixed $item): bool => false)([]));
+        self::assertNull(Arr::findKey(static fn (mixed $item): bool => false)([]));
+    }
+
+    public function testArrayAnyAndAllShortCircuitAndHandleEmptyArrays(): void
+    {
+        $visited = [];
+        $any = Arr::any(static function (int $item) use (&$visited): bool {
+            $visited[] = $item;
+
+            return $item === 2;
+        });
+
+        self::assertTrue($any([4 => 1, 9 => 2, 12 => 3]));
+        self::assertSame([1, 2], $visited);
+
+        $visited = [];
+        $all = Arr::all(static function (int $item) use (&$visited): bool {
+            $visited[] = $item;
+
+            return $item < 3;
+        });
+
+        self::assertFalse($all([4 => 1, 9 => 3, 12 => 2]));
+        self::assertSame([1, 3], $visited);
+        self::assertFalse(Arr::any(static fn (mixed $item): bool => true)([]));
+        self::assertTrue(Arr::all(static fn (mixed $item): bool => false)([]));
+    }
+
+    public function testArraySearchPredicatesRequireStrictBooleanCallbacks(): void
+    {
+        foreach ([Arr::find(...), Arr::findKey(...), Arr::any(...), Arr::all(...)] as $factory) {
+            try {
+                $factory(static fn (mixed $item): int => 1)([1]);
+                self::fail('A non-boolean predicate result was accepted.');
+            } catch (\TypeError) {
+                self::assertTrue(true);
+            }
+
+            try {
+                $factory(static fn (int $item): bool => true)(['1']);
+                self::fail('A scalar callback coercion was accepted.');
+            } catch (\TypeError) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
+    public function testArraySearchPredicatesRejectInvalidCallablesAndPropagateExceptions(): void
+    {
+        foreach ([Arr::find(...), Arr::findKey(...), Arr::any(...), Arr::all(...)] as $factory) {
+            try {
+                $factory('not_a_real_callable');
+                self::fail('An invalid predicate callable was accepted.');
+            } catch (\TypeError) {
+                self::assertTrue(true);
+            }
+        }
+
+        $this->expectException(\RuntimeException::class);
+        Arr::find(static function (mixed $item): bool {
+            throw new \RuntimeException('predicate failed');
+        })(['value']);
+    }
+
+    public function testArraySearchPredicatesComposeWithPipeAndPfaWhenAvailable(): void
+    {
+        self::assertSame(3, [1, 2, 3] |> Arr::find(static fn (int $item): bool => $item > 2));
+        self::assertSame('a', ['a' => 1, 'b' => 2] |> Arr::findKey(static fn (int $item): bool => $item > 0));
+        self::assertTrue([1, 2] |> Arr::all(static fn (int $item): bool => $item > 0));
+
+        if (PHP_VERSION_ID < 80600) {
+            self::markTestSkipped('PFA requires PHP 8.6 or newer.');
+        }
+
+        /** @var Closure(callable): Closure(array): mixed $factory */
+        $factory = eval(<<<'PHP'
+            return \Omegaalfa\ScalarMethods\Arr::find(?);
+        PHP);
+
+        self::assertSame(2, [1, 2, 3] |> $factory(static fn (int $item): bool => $item === 2));
     }
 
     public function testJoinPreservesNativeExceptionForNonStringableObjects(): void

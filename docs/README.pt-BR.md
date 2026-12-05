@@ -10,9 +10,10 @@
 
 > Valores nativos do PHP, vocabulário escalar coerente e pipelines que leem como transformações.
 
-`omegaalfa/scalar-methods` é uma API funcional para compor operações sobre
-strings, arrays, inteiros, floats, booleanos e números em PHP. Ela fornece um
-vocabulário semelhante a métodos sem transformar valores nativos em objetos.
+`omegaalfa/scalar-methods` é uma API funcional com 80 métodos públicos para
+compor operações sobre strings, arrays, inteiros, floats, booleanos e números
+em PHP. Ela fornece um vocabulário semelhante a métodos sem transformar
+valores nativos em objetos.
 
 ```php
 use Omegaalfa\ScalarMethods\Str;
@@ -41,7 +42,6 @@ pipeline.
 
 Referências de design:
 
-- [Discussão original no PHP](https://www.reddit.com/r/PHP/comments/1ybx32s/partial_function_application_in_php_86_is_such_a/)
 - [RFC de Partial Function Application v2](https://wiki.php.net/rfc/partial_function_application_v2)
 - [RFC de Scalar Extension Methods](https://wiki.php.net/rfc/extension_methods_scalars)
 
@@ -78,7 +78,6 @@ composer install
 composer test
 ```
 
-A licença do pacote está declarada como `MIT` no `composer.json`. O repositório
 O pacote é distribuído sob a licença MIT. Consulte [`LICENSE`](../LICENSE).
 
 ## API resumida
@@ -86,13 +85,143 @@ O pacote é distribuído sob a licença MIT. Consulte [`LICENSE`](../LICENSE).
 | Família | Operações unárias | Operações configuradas |
 | --- | --- | --- |
 | `Str` | `trim`, `toLower`, `toUpper`, `length`, `isEmpty`, métodos Unicode | `contains`, `startsWith`, `endsWith`, `replace`, `append`, `prepend`, `repeat`, `removePrefix`, `removeSuffix`, `substring`, `split`, `pad` |
-| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `values`, `keys` | `contains`, `hasKey`, `map`, `filter`, `reduce`, `get`, `join`, `prepend`, `append`, `slice`, `reverse` |
+| `Arr` | `count`, `isEmpty`, `isList`, `first`, `last`, `values`, `keys` | `contains`, `hasKey`, `find`, `findKey`, `any`, `all`, `map`, `filter`, `reduce`, `get`, `join`, `prepend`, `append`, `slice`, `reverse` |
 | `Ints` | `abs`, `negate`, `increment`, `decrement`, `isEven`, `isOdd`, `isZero`, `toFloat` | `add`, `subtract`, `multiply`, `divide`, `modulo`, `clamp` |
 | `Floats` | `abs`, `negate`, `isFinite`, `isNaN`, `isInfinite`, `toInt` | `add`, `subtract`, `multiply`, `divide`, `clamp`, `round` |
 | `Num` | `isInt`, `isFloat`, `toString`, `abs` | `minimum`, `maximum` |
 | `Bools` | `not`, `toInt`, `toString` | `andWith`, `orWith`, `xorWith` |
 
 Os contratos completos estão em [`docs/API-DESIGN.md`](API-DESIGN.md).
+
+## Exemplos completos da API
+
+Os exemplos abaixo cobrem todos os métodos públicos. Operações configuradas
+são mostradas com o receiver aplicado imediatamente; as closures retornadas
+podem ser reutilizadas ou passadas ao pipe.
+
+### `Str`
+
+```php
+use Omegaalfa\ScalarMethods\Str;
+
+Str::trim('  php  ');                         // 'php'
+Str::toLower('PHP');                          // 'php'
+Str::toUpper('php');                          // 'PHP'
+Str::length('php');                           // 3 (bytes)
+Str::isEmpty('');                             // true
+Str::toLowerUnicode('ÁRVORE');                // 'árvore' (mbstring)
+Str::toUpperUnicode('árvore');                // 'ÁRVORE' (mbstring)
+Str::unicodeLength('árvore');                 // 6 (mbstring)
+Str::contains('php')('php moderno');          // true
+Str::startsWith('php')('php 8.5');             // true
+Str::endsWith('.php')('index.php');            // true
+Str::replace(' ', '-')('olá mundo');           // 'olá-mundo'
+Str::append('.html')('index');                 // 'index.html'
+Str::prepend('/var/')('www');                  // '/var/www'
+Str::repeat(3)('ab');                          // 'ababab'
+Str::removePrefix('v1-')('v1-users');          // 'users'
+Str::removeSuffix('.tmp')('cache.tmp');       // 'cache'
+Str::substring(1, 3)('abcdef');                // 'bcd'
+Str::split(',', 2)('a,b,c');                   // ['a', 'b,c']
+Str::pad(5, '0', STR_PAD_LEFT)('42');          // '00042'
+```
+
+### `Arr`
+
+```php
+use Omegaalfa\ScalarMethods\Arr;
+
+$items = ['first' => 1, 7 => 2, 9 => null];
+
+Arr::count($items);                            // 3
+Arr::isEmpty([]);                              // true
+Arr::isList([10, 20]);                         // true
+Arr::first($items);                            // 1
+Arr::last($items);                             // null
+Arr::contains(2)($items);                      // true
+Arr::hasKey(9)($items);                        // true, inclusive com null
+Arr::find(static fn (mixed $v): bool => $v === 2)($items); // 2
+Arr::findKey(static fn (mixed $v): bool => $v === 2)($items); // 7
+Arr::any(static fn (mixed $v): bool => $v === 2)($items); // true
+Arr::all(static fn (mixed $v): bool => $v !== null)($items); // false
+Arr::map(static fn (int $v): int => $v * 2)(['a' => 2]); // ['a' => 4]
+Arr::filter(static fn (mixed $v): bool => $v !== null)($items); // preserva chaves
+Arr::reduce(static fn (int $carry, int $v): int => $carry + $v, 0)([1, 2, 3]); // 6
+Arr::get('missing', 'fallback')($items);      // 'fallback'
+Arr::values($items);                           // [1, 2, null]
+Arr::keys($items);                             // ['first', 7, 9]
+Arr::join('|')([1, 2, 3]);                    // '1|2|3'
+Arr::prepend(0)([1, 2]);                       // [0, 1, 2]
+Arr::append(3)([1, 2]);                        // [1, 2, 3]
+Arr::slice(1, 1, true)([10, 20, 30]);          // [1 => 20]
+Arr::reverse(true)([10, 20]);                  // [1 => 20, 0 => 10]
+```
+
+### `Ints`
+
+```php
+use Omegaalfa\ScalarMethods\Ints;
+
+Ints::abs(-4);                                  // 4
+Ints::negate(4);                                // -4
+Ints::increment(4);                             // 5
+Ints::decrement(4);                             // 3
+Ints::isEven(4);                                // true
+Ints::isOdd(5);                                 // true
+Ints::isZero(0);                                // true
+Ints::toFloat(4);                              // 4.0
+Ints::add(2)(4);                                // 6
+Ints::subtract(2)(4);                           // 2
+Ints::multiply(2)(4);                           // 8
+Ints::divide(2)(5);                             // 2.5
+Ints::modulo(3)(10);                            // 1
+Ints::clamp(0, 10)(12);                         // 10
+```
+
+### `Floats`
+
+```php
+use Omegaalfa\ScalarMethods\Floats;
+
+Floats::abs(-4.5);                              // 4.5
+Floats::negate(4.5);                            // -4.5
+Floats::isFinite(4.5);                          // true
+Floats::isNaN(NAN);                             // true
+Floats::isInfinite(INF);                       // true
+Floats::toInt(4.9);                             // 4
+Floats::add(0.5)(4.0);                          // 4.5
+Floats::subtract(0.5)(4.0);                     // 3.5
+Floats::multiply(2.0)(4.0);                     // 8.0
+Floats::divide(2.0)(5.0);                       // 2.5
+Floats::clamp(0.0, 10.0)(12.0);                // 10.0
+Floats::round(2)(1.235);                        // 1.24
+```
+
+### `Num`
+
+```php
+use Omegaalfa\ScalarMethods\Num;
+
+Num::isInt(4);                                  // true
+Num::isFloat(4.5);                              // true
+Num::toString(4.5);                             // '4.5'
+Num::abs(-4.5);                                 // 4.5
+Num::minimum(10)(12);                           // 10
+Num::maximum(10)(12);                           // 12
+```
+
+### `Bools`
+
+```php
+use Omegaalfa\ScalarMethods\Bools;
+
+Bools::not(false);                             // true
+Bools::andWith(true)(true);                    // true
+Bools::orWith(false)(true);                    // true
+Bools::xorWith(true)(false);                   // true
+Bools::toInt(true);                            // 1
+Bools::toString(false);                        // '0'
+```
 
 ## Padrões de composição
 
@@ -146,6 +275,9 @@ Quando `mbstring` está disponível, UTF-8 inválido é rejeitado com
 ## Semântica numérica e de arrays
 
 - Overflow de inteiros segue a promoção nativa do PHP para `float`.
+- `Ints` possui receiver inteiro, mas seus operandos aritméticos aceitam
+  `int|float` e podem retornar `float`, `NaN` ou infinito pela promoção nativa
+  do PHP; não é um namespace de aritmética estritamente inteira.
 - Divisão e módulo por zero lançam `DivisionByZeroError`.
 - Limites inválidos lançam `InvalidArgumentException`.
 - `NaN` e infinitos continuam sendo valores nativos de ponto flutuante;
@@ -162,6 +294,11 @@ Quando `mbstring` está disponível, UTF-8 inválido é rejeitado com
 - `Arr::reduce()` exige um acumulador inicial e o retorna para arrays vazios.
 - `Arr::get()` distingue chave ausente de chave existente com valor `null`.
 - `Arr::first()` e `Arr::last()` retornam `null` em arrays vazios.
+- `Floats::toInt()` trunca valores finitos representáveis e lança
+  `RangeException` para `NaN`, infinitos e valores fora do intervalo inteiro da
+  plataforma.
+- `Num::minimum()` e `maximum()` propagam `NaN` de qualquer operando. Quando os
+  dois operandos são zero, o mínimo retorna `-0.0` e o máximo retorna `0.0`.
 - Chaves seguem o PHP, incluindo `preserveKeys` em slicing e reversão.
 
 ## PFA do PHP 8.6 e futuros métodos escalares
@@ -217,10 +354,12 @@ versão do PHP; execute as duas versões no ambiente-alvo.
 em um subprocesso, mede retenção e memória após a liberação e usa um warmup
 com cinco amostras. O padrão é de 100.000 iterações.
 
-Para reproduzir o Infection no PHP 8.5 com `mbstring` dinâmica e Xdebug, use
-`composer run quality:mutation:php85`. O comando usa um container Debian
-isolado e rejeita builds em que `mbstring` é compilada estaticamente, pois a
-suíte também precisa validar o comportamento de `php -n`.
+Para reproduzir o Infection no PHP 8.5 com `mbstring` e Xdebug, use
+`composer run quality:mutation:php85`. O comando cria um container Debian
+isolado com o runtime normal de extensões compartilhadas e um segundo binário
+PHP 8.5 compilado sem `mbstring` para o teste explícito sem a extensão. Os
+relatórios são gravados em `/tmp/scalar-methods-infection-reports`, fora da
+árvore do projeto.
 
 ## Documentação
 
